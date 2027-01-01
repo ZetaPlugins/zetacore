@@ -49,6 +49,7 @@ public abstract class ZetaCorePlugin extends JavaPlugin {
     private ConfigService configService;
     private ServiceRegistry serviceRegistry;
     private Metrics metrics;
+    private PapiExpansionService papiExpansion;
     private boolean started;
 
     @Override
@@ -79,6 +80,10 @@ public abstract class ZetaCorePlugin extends JavaPlugin {
         if (metrics != null) {
             metrics.shutdown();
             metrics = null;
+        }
+        if (papiExpansion != null) {
+            papiExpansion.unregister();
+            papiExpansion = null;
         }
         if (serviceRegistry != null) serviceRegistry.shutdown();
     }
@@ -146,6 +151,7 @@ public abstract class ZetaCorePlugin extends JavaPlugin {
             getLogger().warning("Failed to register PlaceholderAPI expansion '" + expansion.getIdentifier() + "'.");
             return 0;
         }
+        papiExpansion = expansion;
         return expansion.getPlaceholderCount();
     }
 

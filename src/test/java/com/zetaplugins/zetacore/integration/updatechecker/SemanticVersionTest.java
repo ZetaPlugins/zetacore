@@ -49,6 +49,27 @@ class SemanticVersionTest {
     }
 
     @Test
+    void comparePreReleasePrecedence() {
+        String[] ascending = {
+                "0.9.9", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta",
+                "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1-alpha"
+        };
+        for (int i = 0; i < ascending.length; i++) {
+            for (int j = 0; j < ascending.length; j++) {
+                int result = new SemanticVersion(ascending[i]).compareTo(new SemanticVersion(ascending[j]));
+                assertEquals(Integer.compare(i, j), Integer.signum(result), ascending[i] + " vs " + ascending[j]);
+            }
+        }
+    }
+
+    @Test
+    void compareNullLabelAsRelease() {
+        SemanticVersion release = new SemanticVersion("1.0.0").setLabel(null);
+        assertEquals(0, release.compareTo(new SemanticVersion("1.0.0")));
+        assertTrue(release.isGreaterThan(new SemanticVersion("1.0.0-beta")));
+    }
+
+    @Test
     void compareEqualVersions() {
         SemanticVersion a = new SemanticVersion("1.2.3");
         SemanticVersion b = new SemanticVersion("1.2.3");

@@ -3,6 +3,7 @@ package com.zetaplugins.zetacore.integration.updatechecker;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.Serializable;
+import java.math.BigInteger;
 
 /**
  * A class representing a semantic version (MAJOR.MINOR.PATCH) with optional label.
@@ -134,6 +135,12 @@ public class SemanticVersion implements Comparable<SemanticVersion>, Serializabl
         return this.compareTo(other) < 0;
     }
 
+    /**
+     * Compares this version to another one following the SemVer precedence rules:
+     * major, minor and patch are compared numerically, and a version with a label (pre-release)
+     * is lower than the same version without one,
+     * e.g. 1.0.0-alpha &lt; 1.0.0-alpha.1 &lt; 1.0.0-beta.2 &lt; 1.0.0-beta.11 &lt; 1.0.0.
+     */
     @Override
     public int compareTo(@NotNull SemanticVersion o) {
         if (this.major != o.major) {
@@ -145,7 +152,30 @@ public class SemanticVersion implements Comparable<SemanticVersion>, Serializabl
         if (this.patch != o.patch) {
             return Integer.compare(this.patch, o.patch);
         }
-        return this.label.compareTo(o.label);
+        return compareLabels(this.label, o.label);
+    }
+
+    private static int compareLabels(String a, String b) {
+        boolean aIsRelease = a == null || a.isEmpty();
+        boolean bIsRelease = b == null || b.isEmpty();
+        if (aIsRelease || bIsRelease) return Boolean.compare(aIsRelease, bIsRelease);
+
+        String[] aParts = a.split("\\.", -1);
+        String[] bParts = b.split("\\.", -1);
+        for (int i = 0; i < Math.min(aParts.length, bParts.length); i++) {
+            int result = compareIdentifiers(aParts[i], bParts[i]);
+            if (result != 0) return result;
+        }
+        return Integer.compare(aParts.length, bParts.length);
+    }
+
+    private static int compareIdentifiers(String a, String b) {
+        boolean aIsNumeric = a.matches("[0-9]+");
+        boolean bIsNumeric = b.matches("[0-9]+");
+        if (aIsNumeric && bIsNumeric) return new BigInteger(a).compareTo(new BigInteger(b));
+        // Numeric identifiers always have lower precedence than alphanumeric ones
+        if (aIsNumeric != bIsNumeric) return aIsNumeric ? -1 : 1;
+        return a.compareTo(b);
     }
 
     @Override

@@ -23,6 +23,8 @@ public class PapiExpansionService {
     private Map<String, PlaceholderFunction> placeholders;
     private List<PatternEntry> patternPlaceholders = new ArrayList<>();
     private Logger logger;
+    // Must be declared as Expansion, a PlaceholderAPI type would break loading this class without PlaceholderAPI
+    private Expansion expansion;
 
     private String playerNotFoundMessage = "PlayerNotFound";
     private String playerNotOnlineMessage = "PlayerNotOnline";
@@ -312,7 +314,9 @@ public class PapiExpansionService {
     }
 
     /**
-     * Registers the expansion with PlaceholderAPI
+     * Registers the expansion with PlaceholderAPI. The expansion survives <code>/papi reload</code>, so it has to be
+     * removed with {@link #unregister()} when the owning plugin is disabled. {@link com.zetaplugins.zetacore.ZetaCorePlugin}
+     * does this for the expansion it registers.
      * @return True if the expansion was registered successfully, false otherwise
      */
     public boolean register() throws IllegalStateException {
@@ -321,44 +325,66 @@ public class PapiExpansionService {
         }
         if (!hasPapi()) return false;
 
-        var expansion = new me.clip.placeholderapi.expansion.PlaceholderExpansion() {
-            @Override
-            public @NotNull String getIdentifier() {
-                return identifier;
-            }
-
-            @Override
-            public @NotNull String getAuthor() {
-                return author;
-            }
-
-            @Override
-            public @NotNull String getVersion() {
-                return version;
-            }
-
-            @Override
-            public String onRequest(OfflinePlayer player, @NotNull String identifier) {
-                if (player == null) return playerNotFoundMessage;
-
-                PlaceholderFunction exact = placeholders.get(identifier);
-                if (exact != null) return exact.apply(player, identifier);
-
-                for (PatternEntry pe : patternPlaceholders) {
-                    var m = pe.getPattern().matcher(identifier);
-                    if (!m.matches()) continue;
-                    String[] args = new String[pe.getParamNames().length];
-                    for (int k = 0; k < args.length; k++) args[k] = m.group(k + 1);
-                    return pe.getFunction().apply(player, identifier, args);
-                }
-
-                return null;
-            }
-        };
-
-        if (!expansion.canRegister()) return false;
-        expansion.register();
+        Expansion newExpansion = new Expansion();
+        if (!newExpansion.register()) return false;
+        expansion = newExpansion;
         return true;
+    }
+
+    /**
+     * Unregisters the expansion from PlaceholderAPI. Does nothing if it is not registered or PlaceholderAPI is disabled.
+     * @return True if the expansion was unregistered, false otherwise
+     */
+    public boolean unregister() {
+        if (expansion == null) return false;
+        Expansion oldExpansion = expansion;
+        expansion = null;
+        if (!Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) return false;
+        // PlaceholderAPI unregisters by identifier, so make sure not to remove another plugin's expansion
+        return oldExpansion.isRegistered() && oldExpansion.unregister();
+    }
+
+    private class Expansion extends me.clip.placeholderapi.expansion.PlaceholderExpansion {
+        @Override
+        public @NotNull String getIdentifier() {
+            return identifier;
+        }
+
+        @Override
+        public @NotNull String getAuthor() {
+            return author;
+        }
+
+        @Override
+        public @NotNull String getVersion() {
+            return version;
+        }
+
+        /**
+         * Keeps the expansion registered on <code>/papi reload</code>, as PlaceholderAPI can't load it again by itself.
+         */
+        @Override
+        public boolean persist() {
+            return true;
+        }
+
+        @Override
+        public String onRequest(OfflinePlayer player, @NotNull String identifier) {
+            if (player == null) return playerNotFoundMessage;
+
+            PlaceholderFunction exact = placeholders.get(identifier);
+            if (exact != null) return exact.apply(player, identifier);
+
+            for (PatternEntry pe : patternPlaceholders) {
+                var m = pe.getPattern().matcher(identifier);
+                if (!m.matches()) continue;
+                String[] args = new String[pe.getParamNames().length];
+                for (int k = 0; k < args.length; k++) args[k] = m.group(k + 1);
+                return pe.getFunction().apply(player, identifier, args);
+            }
+
+            return null;
+        }
     }
 
     private record Pair<K, V>(K key, V value) {}
